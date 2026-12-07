@@ -1,0 +1,6 @@
+{
+  "name": "CipherVault",
+  "description": "Cloud-Based Secure Document Sharing System with client-side AES-256-GCM encryption, SHA-256 integrity verification, RSA-OAEP key wrapping, and Firebase security architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

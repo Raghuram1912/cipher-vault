@@ -1,0 +1,660 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile and storage accounting.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full display name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User verified email address",
+          "maxLength": 160
+        },
+        "emailHash": {
+          "type": "string",
+          "description": "SHA-256 hex digest of normalized lowercase email",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar URL",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user"],
+          "description": "Fixed non-privileged user role"
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "description": "RSA-OAEP public key fingerprint",
+          "maxLength": 64
+        },
+        "storageUsedBytes": {
+          "type": "integer",
+          "description": "Total encrypted bytes stored by user"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last profile update timestamp"
+        }
+      },
+      "required": ["uid", "displayName", "email", "emailHash", "role", "storageUsedBytes", "createdAt", "updatedAt"]
+    },
+    "UserPublicKey": {
+      "title": "UserPublicKey",
+      "description": "Public asymmetric key directory indexed by SHA-256 email hash for zero-PII key lookup.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "emailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "publicKeySpki": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 2048
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "emailHash", "displayName", "publicKeySpki", "keyFingerprint", "updatedAt"]
+    },
+    "UserKeyBackup": {
+      "title": "UserKeyBackup",
+      "description": "Passphrase-wrapped RSA-OAEP private key encrypted via PBKDF2 + AES-256-GCM.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wrappedPrivateKeyBase64": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 8192
+        },
+        "saltBase64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "ivBase64": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "iterations": {
+          "type": "integer"
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "wrappedPrivateKeyBase64", "saltBase64", "ivBase64", "iterations", "keyFingerprint", "updatedAt"]
+    },
+    "SecureDocument": {
+      "title": "SecureDocument",
+      "description": "AES-256-GCM encrypted cloud document metadata.",
+      "type": "object",
+      "properties": {
+        "docId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "fileType": {
+          "type": "string",
+          "enum": ["PDF", "DOC", "DOCX", "TXT", "JPG", "PNG"]
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "fileSize": {
+          "type": "integer"
+        },
+        "encryptedSize": {
+          "type": "integer"
+        },
+        "sha256Hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "ivBase64": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "algorithm": {
+          "type": "string",
+          "enum": ["AES-256-GCM"]
+        },
+        "wrappedDekForOwner": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 2048
+        },
+        "storagePath": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "downloadUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2048
+        },
+        "qrPath": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 200
+        },
+        "qrCreatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "docId",
+        "ownerId",
+        "ownerName",
+        "ownerEmail",
+        "fileName",
+        "fileType",
+        "mimeType",
+        "fileSize",
+        "encryptedSize",
+        "sha256Hash",
+        "ivBase64",
+        "algorithm",
+        "wrappedDekForOwner",
+        "storagePath",
+        "downloadUrl",
+        "qrPath",
+        "qrCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DocumentShare": {
+      "title": "DocumentShare",
+      "description": "Cryptographic share grant linking a document to a registered recipient with wrapped DEK.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "recipientId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "recipientEmailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "fileType": {
+          "type": "string",
+          "enum": ["PDF", "DOC", "DOCX", "TXT", "JPG", "PNG"]
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "fileSize": {
+          "type": "integer"
+        },
+        "sha256Hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "ivBase64": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "algorithm": {
+          "type": "string",
+          "enum": ["AES-256-GCM"]
+        },
+        "storagePath": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "downloadUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2048
+        },
+        "wrappedDekForRecipient": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "permission": {
+          "type": "string",
+          "enum": ["view", "download"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "sharedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shareId",
+        "documentId",
+        "ownerId",
+        "ownerName",
+        "ownerEmail",
+        "recipientId",
+        "recipientEmail",
+        "recipientEmailHash",
+        "fileName",
+        "fileType",
+        "mimeType",
+        "fileSize",
+        "sha256Hash",
+        "ivBase64",
+        "algorithm",
+        "storagePath",
+        "downloadUrl",
+        "wrappedDekForRecipient",
+        "permission",
+        "status",
+        "sharedAt",
+        "updatedAt"
+      ]
+    },
+    "ShareNotification": {
+      "title": "ShareNotification",
+      "description": "User notifications for document sharing and revocation events.",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "senderEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "documentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "type": {
+          "type": "string",
+          "enum": ["share_received", "share_revoked"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "notificationId",
+        "recipientId",
+        "senderId",
+        "senderName",
+        "senderEmail",
+        "documentId",
+        "fileName",
+        "type",
+        "message",
+        "read",
+        "createdAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable security event audit log.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "action": {
+          "type": "string",
+          "enum": ["login", "register", "upload", "encrypt", "share", "download", "verify", "revoke", "delete", "rename", "key_setup"]
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["document", "share", "auth", "key"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "integrityHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "warning", "denied"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "logId",
+        "userId",
+        "userEmail",
+        "action",
+        "targetType",
+        "targetId",
+        "targetName",
+        "details",
+        "integrityHash",
+        "status",
+        "createdAt"
+      ]
+    },
+    "DocumentOwnerPointer": {
+      "title": "DocumentOwnerPointer",
+      "description": "Zero-PII document-to-owner UID routing pointer for unauthorized QR access requests.",
+      "type": "object",
+      "properties": {
+        "docId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["docId", "ownerId", "updatedAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Access request submitted by a user who scanned a document QR code without active permission.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "requesterEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "denied"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestId",
+        "documentId",
+        "ownerId",
+        "requesterId",
+        "requesterName",
+        "requesterEmail",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile and storage accounting."
+    },
+    "/userKeys/{emailHash}": {
+      "schema": { "$ref": "#/entities/UserPublicKey" },
+      "description": "Public RSA-OAEP keys indexed by SHA-256 email hash for zero-PII recipient lookup."
+    },
+    "/userKeyBackups/{userId}": {
+      "schema": { "$ref": "#/entities/UserKeyBackup" },
+      "description": "Passphrase-encrypted RSA private key backup owned strictly by the user."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/SecureDocument" },
+      "description": "AES-256-GCM encrypted document metadata and QR route owned by uploader."
+    },
+    "/documentOwners/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentOwnerPointer" },
+      "description": "Zero-PII owner UID pointer enabling access requests from QR scans."
+    },
+    "/accessRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Pending, approved, or denied access requests initiated via QR scan."
+    },
+    "/shares/{shareId}": {
+      "schema": { "$ref": "#/entities/DocumentShare" },
+      "description": "Shared access grant containing recipient-wrapped DEK and permission state."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/ShareNotification" },
+      "description": "Share and revocation notifications addressed to recipients."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable security audit log records per user."
+    }
+  }
+}

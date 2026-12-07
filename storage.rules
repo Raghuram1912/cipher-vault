@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Encrypted document ciphertexts stored per owner
+    // Files are AES-256-GCM encrypted client-side before upload
+    match /encrypted_documents/{userId}/{fileName} {
+      allow write: if isVerifiedUser()
+                   && request.auth.uid == userId
+                   && fileName.matches('^doc_[a-zA-Z0-9_\\-]+\\.enc$')
+                   && request.resource != null
+                   && request.resource.size > 0
+                   && request.resource.size <= 25 * 1024 * 1024
+                   && request.resource.contentType == 'application/octet-stream';
+
+      allow read: if isVerifiedUser();
+
+      allow delete: if isVerifiedUser()
+                    && request.auth.uid == userId;
+    }
+  }
+}

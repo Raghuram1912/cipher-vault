@@ -1,0 +1,454 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Helper Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'email', 'emailHash', 'photoURL',
+        'role', 'keyFingerprint', 'storageUsedBytes', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'emailHash', 'photoURL',
+        'role', 'keyFingerprint', 'storageUsedBytes', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+      && isValidSha256(data.emailHash)
+      && data.photoURL is string && data.photoURL.size() <= 500
+      && data.role == 'user'
+      && data.keyFingerprint is string && data.keyFingerprint.size() <= 64
+      && data.storageUsedBytes is int && data.storageUsedBytes >= 0
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPublicKey(data) {
+      return data.keys().hasAll([
+        'uid', 'emailHash', 'displayName', 'publicKeySpki', 'keyFingerprint', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'emailHash', 'displayName', 'publicKeySpki', 'keyFingerprint', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && isValidSha256(data.emailHash)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+      && data.publicKeySpki is string && data.publicKeySpki.size() >= 64 && data.publicKeySpki.size() <= 2048
+      && data.keyFingerprint is string && data.keyFingerprint.size() >= 8 && data.keyFingerprint.size() <= 64
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidUserKeyBackup(data) {
+      return data.keys().hasAll([
+        'ownerId', 'wrappedPrivateKeyBase64', 'saltBase64', 'ivBase64', 'iterations', 'keyFingerprint', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'wrappedPrivateKeyBase64', 'saltBase64', 'ivBase64', 'iterations', 'keyFingerprint', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.wrappedPrivateKeyBase64 is string && data.wrappedPrivateKeyBase64.size() >= 64 && data.wrappedPrivateKeyBase64.size() <= 8192
+      && data.saltBase64 is string && data.saltBase64.size() >= 16 && data.saltBase64.size() <= 128
+      && data.ivBase64 is string && data.ivBase64.size() >= 12 && data.ivBase64.size() <= 64
+      && data.iterations is int && data.iterations >= 100000 && data.iterations <= 1000000
+      && data.keyFingerprint is string && data.keyFingerprint.size() >= 8 && data.keyFingerprint.size() <= 64
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidSecureDocument(data) {
+      return data.keys().hasAll([
+        'docId', 'ownerId', 'ownerName', 'ownerEmail', 'fileName', 'fileType',
+        'mimeType', 'fileSize', 'encryptedSize', 'sha256Hash', 'ivBase64',
+        'algorithm', 'wrappedDekForOwner', 'storagePath', 'downloadUrl',
+        'qrPath', 'qrCreatedAt', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'docId', 'ownerId', 'ownerName', 'ownerEmail', 'fileName', 'fileType',
+        'mimeType', 'fileSize', 'encryptedSize', 'sha256Hash', 'ivBase64',
+        'algorithm', 'wrappedDekForOwner', 'storagePath', 'downloadUrl',
+        'qrPath', 'qrCreatedAt', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.docId)
+      && isValidId(data.ownerId)
+      && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+      && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160
+      && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+      && data.fileType in ['PDF', 'DOC', 'DOCX', 'TXT', 'JPG', 'PNG']
+      && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 120
+      && data.fileSize is int && data.fileSize > 0 && data.fileSize <= 26214400
+      && data.encryptedSize is int && data.encryptedSize > 0 && data.encryptedSize <= 26214400
+      && isValidSha256(data.sha256Hash)
+      && data.ivBase64 is string && data.ivBase64.size() >= 12 && data.ivBase64.size() <= 64
+      && data.algorithm == 'AES-256-GCM'
+      && data.wrappedDekForOwner is string && data.wrappedDekForOwner.size() >= 64 && data.wrappedDekForOwner.size() <= 2048
+      && data.storagePath is string && data.storagePath.size() >= 5 && data.storagePath.size() <= 500
+      && data.downloadUrl is string && data.downloadUrl.size() >= 10 && data.downloadUrl.size() <= 2048
+      && data.qrPath is string && data.qrPath.size() >= 10 && data.qrPath.size() <= 200
+      && data.qrCreatedAt is timestamp
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentOwnerPointer(data) {
+      return data.keys().hasAll(['docId', 'ownerId', 'updatedAt'])
+      && data.keys().hasOnly(['docId', 'ownerId', 'updatedAt'])
+      && isValidId(data.docId)
+      && isValidId(data.ownerId)
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll([
+        'requestId', 'documentId', 'ownerId', 'requesterId', 'requesterName',
+        'requesterEmail', 'message', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'requestId', 'documentId', 'ownerId', 'requesterId', 'requesterName',
+        'requesterEmail', 'message', 'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.requestId)
+      && isValidId(data.documentId)
+      && isValidId(data.ownerId)
+      && isValidId(data.requesterId)
+      && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 100
+      && data.requesterEmail is string && data.requesterEmail.size() >= 3 && data.requesterEmail.size() <= 160
+      && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+      && data.status in ['pending', 'approved', 'denied']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentShare(data) {
+      return data.keys().hasAll([
+        'shareId', 'documentId', 'ownerId', 'ownerName', 'ownerEmail',
+        'recipientId', 'recipientEmail', 'recipientEmailHash', 'fileName',
+        'fileType', 'mimeType', 'fileSize', 'sha256Hash', 'ivBase64',
+        'algorithm', 'storagePath', 'downloadUrl', 'wrappedDekForRecipient',
+        'permission', 'status', 'sharedAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'shareId', 'documentId', 'ownerId', 'ownerName', 'ownerEmail',
+        'recipientId', 'recipientEmail', 'recipientEmailHash', 'fileName',
+        'fileType', 'mimeType', 'fileSize', 'sha256Hash', 'ivBase64',
+        'algorithm', 'storagePath', 'downloadUrl', 'wrappedDekForRecipient',
+        'permission', 'status', 'sharedAt', 'updatedAt'
+      ])
+      && isValidId(data.shareId)
+      && isValidId(data.documentId)
+      && isValidId(data.ownerId)
+      && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+      && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160
+      && isValidId(data.recipientId)
+      && data.recipientEmail is string && data.recipientEmail.size() >= 3 && data.recipientEmail.size() <= 160
+      && isValidSha256(data.recipientEmailHash)
+      && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+      && data.fileType in ['PDF', 'DOC', 'DOCX', 'TXT', 'JPG', 'PNG']
+      && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 120
+      && data.fileSize is int && data.fileSize > 0 && data.fileSize <= 26214400
+      && isValidSha256(data.sha256Hash)
+      && data.ivBase64 is string && data.ivBase64.size() >= 12 && data.ivBase64.size() <= 64
+      && data.algorithm == 'AES-256-GCM'
+      && data.storagePath is string && data.storagePath.size() >= 5 && data.storagePath.size() <= 500
+      && data.downloadUrl is string && data.downloadUrl.size() >= 10 && data.downloadUrl.size() <= 2048
+      && data.wrappedDekForRecipient is string && data.wrappedDekForRecipient.size() <= 2048
+      && data.permission in ['view', 'download']
+      && data.status in ['active', 'revoked']
+      && data.sharedAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidShareNotification(data) {
+      return data.keys().hasAll([
+        'notificationId', 'recipientId', 'senderId', 'senderName', 'senderEmail',
+        'documentId', 'fileName', 'type', 'message', 'read', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'notificationId', 'recipientId', 'senderId', 'senderName', 'senderEmail',
+        'documentId', 'fileName', 'type', 'message', 'read', 'createdAt'
+      ])
+      && isValidId(data.notificationId)
+      && isValidId(data.recipientId)
+      && isValidId(data.senderId)
+      && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+      && data.senderEmail is string && data.senderEmail.size() >= 3 && data.senderEmail.size() <= 160
+      && isValidId(data.documentId)
+      && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+      && data.type in ['share_received', 'share_revoked']
+      && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+      && data.read is bool
+      && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+        'logId', 'userId', 'userEmail', 'action', 'targetType', 'targetId',
+        'targetName', 'details', 'integrityHash', 'status', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'logId', 'userId', 'userEmail', 'action', 'targetType', 'targetId',
+        'targetName', 'details', 'integrityHash', 'status', 'createdAt'
+      ])
+      && isValidId(data.logId)
+      && isValidId(data.userId)
+      && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 160
+      && data.action in ['login', 'register', 'upload', 'encrypt', 'share', 'download', 'verify', 'revoke', 'delete', 'rename', 'key_setup', 'qr_access', 'access_request']
+      && data.targetType in ['document', 'share', 'auth', 'key']
+      && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+      && data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 255
+      && data.details is string && data.details.size() >= 1 && data.details.size() <= 500
+      && data.integrityHash is string && data.integrityHash.size() <= 64
+      && data.status in ['success', 'warning', 'denied']
+      && data.createdAt is timestamp;
+    }
+
+    // Collection Rules
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+                    && isOwner(userId)
+                    && isValidId(userId)
+                    && isValidUserProfile(incoming())
+                    && incoming().uid == request.auth.uid
+                    && incoming().role == 'user'
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+                    && isOwner(userId)
+                    && isValidId(userId)
+                    && isValidUserProfile(incoming())
+                    && existing().uid == request.auth.uid
+                    && incoming().uid == existing().uid
+                    && incoming().role == existing().role
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().updatedAt == request.time
+                    && (
+                      incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'keyFingerprint', 'updatedAt'])
+                      || incoming().diff(existing()).affectedKeys().hasOnly(['storageUsedBytes', 'updatedAt'])
+                    );
+      allow delete: if false;
+    }
+
+    match /userKeys/{emailHash} {
+      allow get: if isVerifiedUser() && isValidSha256(emailHash);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+                    && isValidSha256(emailHash)
+                    && isValidUserPublicKey(incoming())
+                    && incoming().uid == request.auth.uid
+                    && incoming().emailHash == emailHash
+                    && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+                    && isValidSha256(emailHash)
+                    && isValidUserPublicKey(incoming())
+                    && existing().uid == request.auth.uid
+                    && incoming().uid == existing().uid
+                    && incoming().emailHash == existing().emailHash
+                    && incoming().updatedAt == request.time
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'publicKeySpki', 'keyFingerprint', 'updatedAt']);
+      allow delete: if isVerifiedUser()
+                    && isValidSha256(emailHash)
+                    && existing().uid == request.auth.uid;
+    }
+
+    match /userKeyBackups/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+                    && isOwner(userId)
+                    && isValidId(userId)
+                    && isValidUserKeyBackup(incoming())
+                    && incoming().ownerId == request.auth.uid
+                    && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+                    && isOwner(userId)
+                    && isValidId(userId)
+                    && isValidUserKeyBackup(incoming())
+                    && existing().ownerId == request.auth.uid
+                    && incoming().ownerId == existing().ownerId
+                    && incoming().updatedAt == request.time
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['wrappedPrivateKeyBase64', 'saltBase64', 'ivBase64', 'iterations', 'keyFingerprint', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(userId);
+    }
+
+    match /documents/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+                    && isValidId(docId)
+                    && isValidSecureDocument(incoming())
+                    && incoming().docId == docId
+                    && incoming().ownerId == request.auth.uid
+                    && incoming().qrPath == ('/document/' + docId)
+                    && incoming().qrCreatedAt == request.time
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+                    && isValidId(docId)
+                    && isValidSecureDocument(incoming())
+                    && existing().ownerId == request.auth.uid
+                    && incoming().docId == existing().docId
+                    && incoming().ownerId == existing().ownerId
+                    && incoming().qrPath == existing().qrPath
+                    && incoming().qrCreatedAt == existing().qrCreatedAt
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().updatedAt == request.time
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['fileName', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(docId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /documentOwners/{docId} {
+      allow get: if isVerifiedUser() && isValidId(docId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+                    && isValidId(docId)
+                    && isValidDocumentOwnerPointer(incoming())
+                    && incoming().docId == docId
+                    && incoming().ownerId == request.auth.uid
+                    && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+                    && isValidId(docId)
+                    && isValidDocumentOwnerPointer(incoming())
+                    && existing().ownerId == request.auth.uid
+                    && incoming().docId == existing().docId
+                    && incoming().ownerId == existing().ownerId
+                    && incoming().updatedAt == request.time
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(docId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /accessRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().ownerId == request.auth.uid || existing().requesterId == request.auth.uid);
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || existing().requesterId == request.auth.uid);
+      allow create: if isVerifiedUser()
+                    && isValidId(requestId)
+                    && isValidAccessRequest(incoming())
+                    && incoming().requestId == requestId
+                    && incoming().requesterId == request.auth.uid
+                    && incoming().ownerId != request.auth.uid
+                    && incoming().status == 'pending'
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time
+                    && exists(/databases/$(database)/documents/documents/$(incoming().documentId))
+                    && get(/databases/$(database)/documents/documents/$(incoming().documentId)).data.ownerId == incoming().ownerId;
+      allow update: if isVerifiedUser()
+                    && isValidId(requestId)
+                    && isValidAccessRequest(incoming())
+                    && existing().ownerId == request.auth.uid
+                    && existing().status == 'pending'
+                    && incoming().status in ['approved', 'denied']
+                    && incoming().requestId == existing().requestId
+                    && incoming().documentId == existing().documentId
+                    && incoming().ownerId == existing().ownerId
+                    && incoming().requesterId == existing().requesterId
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().updatedAt == request.time
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(requestId) && (existing().ownerId == request.auth.uid || existing().requesterId == request.auth.uid);
+    }
+
+    match /shares/{shareId} {
+      allow get: if isSignedIn() && isValidId(shareId) && (existing().ownerId == request.auth.uid || existing().recipientId == request.auth.uid);
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || existing().recipientId == request.auth.uid);
+      allow create: if isVerifiedUser()
+                    && isValidId(shareId)
+                    && isValidDocumentShare(incoming())
+                    && incoming().shareId == shareId
+                    && incoming().ownerId == request.auth.uid
+                    && incoming().recipientId != request.auth.uid
+                    && incoming().status == 'active'
+                    && incoming().wrappedDekForRecipient.size() >= 64
+                    && incoming().sharedAt == request.time
+                    && incoming().updatedAt == request.time
+                    && exists(/databases/$(database)/documents/documents/$(incoming().documentId))
+                    && get(/databases/$(database)/documents/documents/$(incoming().documentId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser()
+                    && isValidId(shareId)
+                    && isValidDocumentShare(incoming())
+                    && existing().ownerId == request.auth.uid
+                    && existing().status == 'active'
+                    && incoming().shareId == existing().shareId
+                    && incoming().documentId == existing().documentId
+                    && incoming().ownerId == existing().ownerId
+                    && incoming().recipientId == existing().recipientId
+                    && incoming().sharedAt == existing().sharedAt
+                    && incoming().updatedAt == request.time
+                    && (
+                      (incoming().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['permission', 'updatedAt']))
+                      || (incoming().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['fileName', 'updatedAt']))
+                      || (incoming().status == 'revoked' && incoming().wrappedDekForRecipient == '' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'wrappedDekForRecipient', 'updatedAt']))
+                    );
+      allow delete: if isVerifiedUser() && isValidId(shareId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().recipientId == request.auth.uid;
+      allow list: if isSignedIn() && existing().recipientId == request.auth.uid;
+      allow create: if isVerifiedUser()
+                    && isValidId(notificationId)
+                    && isValidShareNotification(incoming())
+                    && incoming().notificationId == notificationId
+                    && incoming().senderId == request.auth.uid
+                    && incoming().read == false
+                    && incoming().createdAt == request.time
+                    && exists(/databases/$(database)/documents/documents/$(incoming().documentId))
+                    && get(/databases/$(database)/documents/documents/$(incoming().documentId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser()
+                    && isValidId(notificationId)
+                    && isValidShareNotification(incoming())
+                    && existing().recipientId == request.auth.uid
+                    && incoming().notificationId == existing().notificationId
+                    && incoming().recipientId == existing().recipientId
+                    && incoming().senderId == existing().senderId
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isVerifiedUser() && isValidId(notificationId) && existing().recipientId == request.auth.uid;
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+                    && isValidId(logId)
+                    && isValidActivityLog(incoming())
+                    && incoming().logId == logId
+                    && incoming().userId == request.auth.uid
+                    && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
